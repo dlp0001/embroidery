@@ -1,6 +1,6 @@
 import { isAdmin, requireTeacher } from '@/lib/session';
 import {
-  PASS_WARN_DAYS, allActivePasses, debtors, lessonPrice, spentPasses, unbilledVisits,
+  PASS_WARN_DAYS, allActivePasses, debtors, lessonPrice, ownerlessDue, spentPasses,
 } from '@/lib/studio';
 import type { PassRow } from '@/lib/studio';
 import { isConfigured as receiptsConfigured } from '@/lib/icount';
@@ -92,13 +92,13 @@ export default async function DebtsPage({
   const { added, paper, covered } = await searchParams;
   const user = await requireTeacher();
   const admin = isAdmin(user);
-  const [rows, passes, price] = await Promise.all([
+  const [rows, passes, price, orphan] = await Promise.all([
     debtors(),
     allActivePasses(),
     lessonPrice(),
+    ownerlessDue(),
   ]);
   const spent = await spentPasses();
-  const unbilled = await unbilledVisits();
   const receipts = receiptsConfigured();
   // Скоро сгорят: срок на исходе, а занятия ещё остались.
   const today = todayISO();
@@ -136,15 +136,6 @@ export default async function DebtsPage({
           </div>
         )}
 
-        {unbilled > 0 && (
-          <div className="note" style={{ marginBottom: 18 }}>
-            {unbilled}&nbsp;{plural(unbilled, 'занятие', 'занятия', 'занятий')} без
-            плательщика: у детей нет родителя, и счёт выставить некому. В долги
-            они не попадут, пока ребёнка не привяжут.{' '}
-            <Link href="/admin/studio/people">Привязать в «Людях»</Link>.
-          </div>
-        )}
-
         {/* Соседние денежные страницы: не в шапке, где они теснили
             заголовок, а здесь — перед первой цифрой, которую читают.
             Кнопками — то, куда ходят каждую неделю; остальное под
@@ -171,21 +162,40 @@ export default async function DebtsPage({
 
         {/* Разбор по семьям живёт на «Оплатах»: там же, где долг и
             закрывают. Здесь нужна одна цифра — сколько всего не дошло. */}
-        {rows.length === 0 ? (
+        {rows.length === 0 && !orphan ? (
           <p className="hint">Долгов нет.</p>
         ) : (
           <div className="card">
-            <div className="row">
-              <div>
-                <div className="what">Не оплачено</div>
-                <div className="sub">
-                  {rows.length}&nbsp;{plural(rows.length, 'семья', 'семьи', 'семей')} ·{' '}
-                  {lessons}&nbsp;{plural(lessons, 'занятие', 'занятия', 'занятий')} с{' '}
-                  {dayMonth(since)}
+            {rows.length > 0 && (
+              <div className="row">
+                <div>
+                  <div className="what">Не оплачено</div>
+                  <div className="sub">
+                    {rows.length}&nbsp;{plural(rows.length, 'семья', 'семьи', 'семей')} ·{' '}
+                    {lessons}&nbsp;{plural(lessons, 'занятие', 'занятия', 'занятий')} с{' '}
+                    {dayMonth(since)}
+                  </div>
                 </div>
+                <div className="sum sum-due">{money(total, rows[0].currency)}</div>
               </div>
-              <div className="sum sum-due">{money(total, rows[0].currency)}</div>
-            </div>
+            )}
+            {/* Та же строка «не оплачено», что и в статистике, только
+                спросить не с кого: у ребёнка нет родителя. Пока его не
+                привяжут, деньги числятся, а счёт выставить некому. */}
+            {orphan && (
+              <div className="row" style={{ marginTop: rows.length > 0 ? 14 : 0 }}>
+                <div>
+                  <div className="what">Без плательщика</div>
+                  <div className="sub">
+                    {orphan.lessons}&nbsp;
+                    {plural(orphan.lessons, 'занятие', 'занятия', 'занятий')} с{' '}
+                    {dayMonth(orphan.since)} · {orphan.who} ·{' '}
+                    <Link href="/admin/studio/people">привязать к родителю</Link>
+                  </div>
+                </div>
+                <div className="sum sum-due">{money(Number(orphan.amount), orphan.currency)}</div>
+              </div>
+            )}
           </div>
         )}
 

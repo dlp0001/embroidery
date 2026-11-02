@@ -1255,6 +1255,36 @@ export type Debtor = {
   who: string;
 };
 
+export type OwnerlessDue = {
+  lessons: number;
+  amount: string;
+  currency: string;
+  since: string;
+  /** Чьи это занятия: имена детей, которых не к кому привязать. */
+  who: string;
+};
+
+/**
+ * Неоплаченное без плательщика. В список должников такое не попадает —
+ * он строится по людям, а человека тут нет, — и занятие пропадало с
+ * «Финансов», хотя в статистике честно стояло в «не оплачено». Одна и
+ * та же сотня была долгом в одном окне и ничем в другом.
+ */
+export async function ownerlessDue(): Promise<OwnerlessDue | null> {
+  const row = await one<OwnerlessDue>(
+    `select count(*)::int as lessons, coalesce(sum(ch.amount), 0)::text as amount,
+            coalesce(min(ch.currency), 'ILS') as currency,
+            min(s.held_on)::text as since,
+            coalesce(string_agg(distinct coalesce(c.name, 'без имени'), ', '), '') as who
+       from charges ch
+       join studio_sessions s on s.id = ch.session_id
+       join participants p on p.id = ch.participant_id
+       left join children c on c.id = p.child_id
+      where ch.owner_id is null and ch.pass_id is null and ch.payment_id is null`,
+  );
+  return row && row.lessons > 0 ? row : null;
+}
+
 export async function debtors(): Promise<Debtor[]> {
   return query<Debtor>(
     `select ch.owner_id, u.name, u.email,
@@ -2591,30 +2621,6 @@ export async function orphanChildren(): Promise<OrphanChild[]> {
         and not exists (select 1 from guardians g where g.child_id = ch.id)
       order by ch.name`,
   );
-}
-
-/**
- * Посещения, за которые некому платить: ребёнок пока без родителя.
- *
- * Считаем по самим посещениям, а не по начислениям. Ребёнка, которого
- * привели прямо на занятие, отмечают сразу, а начисление появляется
- * только когда Варя сохранит журнал: по начислениям такое посещение
- * пропало бы из счёта, хотя деньги за него никто не считал.
- */
-export async function unbilledVisits(): Promise<number> {
-  const row = await one<{ n: number }>(
-    `select count(*)::int as n
-       from attendance a
-       join participants p on p.id = a.participant_id
-       join children ch on ch.id = p.child_id
-      where a.status = 'present'
-        and not exists (select 1 from guardians g where g.child_id = ch.id)
-        and not exists (select 1 from charges x
-                         where x.participant_id = a.participant_id
-                           and x.session_id = a.session_id
-                           and x.payment_id is not null)`,
-  );
-  return row?.n ?? 0;
 }
 
 /**
