@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { currentUser } from '@/lib/session';
+import { familyOwners } from '@/lib/family';
 import {
-  eventDays, eventSlotsForUser, publicEvents,
-  type EventDay, type PublicEvent, type SlotRow,
+  campDue, eventDays, eventSlotsForUser, publicEvents,
+  type CampDue, type EventDay, type PublicEvent, type SlotRow,
 } from '@/lib/studio';
 import { toggleBooking } from '@/app/account/actions';
-import { dayMonth, eventClosed, hhmm, money, plural, todayISO } from '@/lib/format';
+import { dayMonth, eventClosed, hhmm, money, packCost, plural, todayISO } from '@/lib/format';
 import { CAMP_CSS } from './styles';
 
 export const dynamic = 'force-dynamic';
@@ -58,11 +59,15 @@ export default async function CampPage() {
   // Записывать можно прямо отсюда: если человек уже вошёл, показываем
   // его детей, если нет — дорогу в кабинет.
   const me = await currentUser();
-  const [days, slots] = await Promise.all([
+  // Деньги семейные: записать мог один родитель, а платить другой.
+  const owners = me ? await familyOwners(me.id) : [];
+  const [days, slots, dues] = await Promise.all([
     camp ? eventDays(camp.id) : Promise.resolve([] as EventDay[]),
     me ? eventSlotsForUser(me.id) : Promise.resolve([] as SlotRow[]),
+    me ? campDue(owners) : Promise.resolve([] as CampDue[]),
   ]);
   const mine = camp ? slots.filter((s) => s.group_id === camp.id) : [];
+  const due = camp ? dues.find((d) => d.groupId === camp.id) ?? null : null;
 
   return (
     <div className="lp">
@@ -163,6 +168,8 @@ export default async function CampPage() {
                    signedIn={me !== null} />
             ))}
           </div>
+
+          {due && <PayBox due={due} />}
 
           <p className="after">
             {me
@@ -347,6 +354,60 @@ function Day({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Отмеченные дни и сколько они стоят — сразу под программой. Отметил
+ * дни — тут же видишь сумму и уходишь платить; раньше за этим надо было
+ * идти в кабинет и там догадываться, какой пакет брать.
+ *
+ * Ведёт на «Оплату», а не прямо в банк: там уже выбрано столько дней,
+ * сколько отмечено, и можно поменять число или заплатить наличными.
+ */
+function PayBox({ due }: { due: CampDue }) {
+  const owed = Math.max(due.booked - due.packDays - due.paidDays, 0);
+  const paid = Math.min(due.packDays + due.paidDays, due.booked);
+  if (due.booked === 0) return null;
+
+  if (owed === 0) {
+    return (
+      <div className="paybox">
+        <div>
+          <div className="paybox-t">
+            Отмечено {paid} {plural(paid, 'день', 'дня', 'дней')}, всё оплачено
+          </div>
+          <p className="paybox-d">
+            Дни и остаток пакета видно в кабинете, на закладке «Оплата».
+          </p>
+        </div>
+        <a className="cta" href="/account/pay">Кабинет</a>
+      </div>
+    );
+  }
+
+  const can = due.dayPrice !== null || due.offers.length > 0;
+  const cost = can ? packCost(owed, due.dayPrice ?? 0, due.offers) : null;
+
+  return (
+    <div className="paybox">
+      <div>
+        <div className="paybox-t">
+          {owed} {plural(owed, 'день', 'дня', 'дней')} не оплачено
+          {cost === null ? '' : ` · ${money(cost, 'ILS')}`}
+        </div>
+        <p className="paybox-d">
+          {paid > 0
+            ? `Из ${due.booked} отмеченных дней оплачено ${paid}. `
+            : ''}
+          {cost !== null && due.dayPrice !== null && cost < due.dayPrice * owed
+            ? `Это пакетная цена, ${money(Math.round(cost / owed), 'ILS')} за день. `
+            : ''}
+          Платить можно картой в кабинете или наличными Варе на занятии.
+        </p>
+      </div>
+      <a className="cta" href="/account/pay">Оплатить</a>
     </div>
   );
 }

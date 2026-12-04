@@ -53,6 +53,13 @@ export const CAMP_CSS = `
   .lp .sked-tag { display: inline-block; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--rose-dark); border: 1px solid var(--rose-light); padding: 3px 10px; margin-left: 10px; vertical-align: middle; }
   .lp .after { font-size: 14px; color: var(--warm-gray); margin-top: 28px; }
 
+  /* Отмеченные дни и оплата: стоит сразу под программой. Человек только
+     что наотмечал дни — считать их и искать, где заплатить, он не должен. */
+  .lp .paybox { margin-top: 32px; padding: 22px 26px; background: var(--linen); display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between; }
+  .lp .paybox-t { font-family: 'Cormorant Garamond', serif; font-size: 23px; color: var(--charcoal); }
+  .lp .paybox-d { font-size: 13px; color: var(--warm-gray); margin-top: 6px; max-width: 52ch; }
+  .lp .paybox .cta { margin-top: 0; }
+
   /* Программа по дням */
   .lp .prog { margin-top: 40px; border-top: 1px solid var(--line); }
   .lp .prog-row { display: grid; grid-template-columns: 150px 1fr auto; gap: 24px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--line); }

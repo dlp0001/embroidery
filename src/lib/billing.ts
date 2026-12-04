@@ -8,7 +8,7 @@ import {
 import { logMoneyIn } from './ledger';
 import { createPaymentLink, fetchTransaction, isConfigured, type PayPlan } from './payplus';
 import { familyOwners } from './family';
-import { coverCampDays, extendOffer, lessonPrice, saleOffers } from './studio';
+import { coverCampDays, extendOffer, lessonPrice, packQuote, saleOffers } from './studio';
 
 export type Intent =
   | { kind: 'debt'; chargeIds?: string[] }
@@ -87,20 +87,28 @@ export async function startPayment(
       extends_pass: offer.passId, days: intent.days,
       lessons: intent.days, group_title: offer.title,
     };
+  } else if (intent.groupId) {
+    // Пакет дней смены: сколько дней — выбирает родитель, а цену за них
+    // считает смена. Пакетных цен две-три, остальное идёт по дню.
+    const quote = await packQuote(intent.groupId, intent.lessons);
+    if (!quote) return { error: 'Столько дней в эту смену не продаётся.' };
+    amount = quote.price;
+    description = `${quote.title}: ${quote.days} ${plural(quote.days, 'день', 'дня', 'дней')}`;
+    raw = {
+      lessons: quote.days, months: 0,
+      group_id: quote.groupId, group_title: quote.title, valid_to: quote.validTo,
+    };
   } else {
     // Абонемент стоит своих денег, а не «занятий умножить на цену».
-    const key = intent.groupId ?? '';
     const offer = (await saleOffers()).find(
-      (o) => (o.groupId ?? '') === key && o.lessons === intent.lessons,
+      (o) => o.groupId === null && o.lessons === intent.lessons,
     );
     if (!offer) return { error: 'Такого абонемента нет.' };
     amount = offer.price;
-    description = offer.groupTitle
-      ? `${offer.groupTitle}: ${offer.lessons} ${plural(offer.lessons, 'день', 'дня', 'дней')}`
-      : `Абонемент на ${offer.lessons} занятий`;
+    description = `Абонемент на ${offer.lessons} занятий`;
     raw = {
       lessons: offer.lessons, months: offer.months,
-      group_id: offer.groupId, group_title: offer.groupTitle, valid_to: offer.validTo,
+      group_id: null, group_title: null, valid_to: offer.validTo,
     };
   }
 
@@ -261,13 +269,21 @@ export async function applyPayment(
          returning id`,
         [p.user_id, lessons, String(months), p.id, validTo, groupId],
       );
+      // Пакет смены закрывает то, что в ней уже отхожено и не оплачено:
+      // иначе дни висели бы долгом рядом с нетронутым пакетом, купленным
+      // как раз ради них. Абонемента студии это не касается — там
+      // `coverCampDays` сразу отвечает нулём.
+      const covered = groupId ? await coverCampDays(c, made[0].id, null) : 0;
       await logMoneyIn(c, {
         kind: 'pass_issued', actorId: null, ownerId: p.user_id,
         passId: made[0].id, paymentId: p.id, amount: p.amount, currency: p.currency,
         note: title
           ? `${title}: пакет на ${lessons} ${plural(lessons, 'день', 'дня', 'дней')}, оплачен картой`
+            + (covered > 0
+              ? `, закрыто ${covered} ${plural(covered, 'день', 'дня', 'дней')}`
+              : '')
           : `абонемент на ${lessons} ${plural(lessons, 'занятие', 'занятия', 'занятий')}, оплачен картой`,
-        details: { lessons, months, group_id: groupId },
+        details: { lessons, months, group_id: groupId, covered },
       });
     }
   });

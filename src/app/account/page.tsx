@@ -8,8 +8,9 @@ import { familyOwners } from '@/lib/family';
 import { cabinetCourses, longDate } from '@/lib/course';
 import { requireParent } from '@/lib/session';
 import {
-  PASS_WARN_DAYS, eventSlotsForUser, passBalances, slotsForUser, unpaidCharges,
+  PASS_WARN_DAYS, campDue, eventSlotsForUser, passBalances, slotsForUser, unpaidCharges,
 } from '@/lib/studio';
+import { isConfigured } from '@/lib/payplus';
 import { chatOfUser } from '@/lib/telegram';
 import { dayMonth, daysUntil, money, plural, plusDays, todayISO, weekdayDayMonth } from '@/lib/format';
 
@@ -28,13 +29,16 @@ export default async function WeekPage({
   // Долги и абонементы — семейные: платит один родитель, а начисление
   // журнал мог записать на другого.
   const family = await familyOwners(user.id);
-  const [passes, unpaid, slots, events, chat, courses] = await Promise.all([
+  const [passes, unpaid, slots, events, chat, courses, dues] = await Promise.all([
     passBalances(family),
     unpaidCharges(family),
     slotsForUser(user.id, today, plusDays(today, 7)),
     eventSlotsForUser(user.id),
     chatOfUser(user.id),
     cabinetCourses(user.email),
+    // Дни смены, которые отмечены и ещё не оплачены: кнопка оплаты
+    // стоит там же, где их отмечают.
+    campDue(family),
   ]);
 
   // Неделя — про обычные занятия, поэтому пакеты смены сюда не берём:
@@ -150,7 +154,7 @@ export default async function WeekPage({
           </div>
         )}
 
-        <EventSignup rows={events} />
+        <EventSignup rows={events} due={dues} online={isConfigured()} />
 
         {/* Заголовок нужен там, где на экране есть ещё и лагерь: без него
             два разных списка с кнопками «Записать» читаются как один. */}

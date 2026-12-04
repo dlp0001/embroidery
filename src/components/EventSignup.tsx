@@ -1,8 +1,10 @@
+import Link from 'next/link';
 import {
-  dayMonth, eventClosed, EVENT_CLOSES_AT, hhmm, money, packageFrom, plural, todayISO,
+  dayMonth, eventClosed, EVENT_CLOSES_AT, hhmm, money, packCost, packageFrom, plural, todayISO,
 } from '@/lib/format';
-import type { SlotRow } from '@/lib/studio';
+import type { CampDue, SlotRow } from '@/lib/studio';
 import { toggleBooking } from '@/app/account/actions';
+import { buyPassAction } from '@/app/account/pay/actions';
 
 /** Неделя начинается с воскресенья: так живёт Израиль. */
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
@@ -56,11 +58,86 @@ function seats(capacity: number | null, taken: number, booked: boolean): string 
 }
 
 /**
+ * Оплата отмеченных дней — прямо под сеткой. Отметил три дня — тут же
+ * видишь, сколько это стоит, и уходишь платить одной кнопкой: раньше за
+ * этим надо было идти на «Оплату» и догадываться, что покупать.
+ *
+ * Когда пакет у семьи уже есть, кнопки тут нет: дни к такому пакету
+ * докупаются дешевле пакетной цены, и этим занимается «Оплата», где
+ * докупка и живёт.
+ */
+function PayDays({ due, online }: { due: CampDue; online: boolean }) {
+  const owed = Math.max(due.booked - due.packDays - due.paidDays, 0);
+  const paid = Math.min(due.packDays + due.paidDays, due.booked);
+  const can = due.dayPrice !== null || due.offers.length > 0;
+
+  if (owed === 0) {
+    if (paid === 0) return null;
+    return (
+      <p className="hint" style={{ marginTop: 4 }}>
+        Оплачено {paid}&nbsp;{plural(paid, 'день', 'дня', 'дней')} — все отмеченные.
+      </p>
+    );
+  }
+
+  const cost = can ? packCost(owed, due.dayPrice ?? 0, due.offers) : null;
+  const perDay = cost === null ? null : Math.round(cost / owed);
+
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 14 }}>
+      {paid > 0 && (
+        <p className="hint" style={{ margin: '0 0 8px' }}>
+          Оплачено {paid}&nbsp;{plural(paid, 'день', 'дня', 'дней')} из{' '}
+          {due.booked}&nbsp;отмеченных.
+        </p>
+      )}
+      {/* Пакет уже есть: докупка к нему идёт по своей цене, и считает её
+          «Оплата». Отправлять человека платить второй пакет — обманывать
+          его на разнице. */}
+      {due.packDays > 0 || !online || cost === null ? (
+        <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
+          <div className="sub" style={{ margin: 0 }}>
+            Не оплачено {owed}&nbsp;{plural(owed, 'день', 'дня', 'дней')}
+          </div>
+          {online
+            ? <Link className="btn-quiet" href="/account/pay">Оплатить</Link>
+            : <span className="hint">скажите Варе</span>}
+        </div>
+      ) : (
+        <>
+          <form action={buyPassAction}>
+            <input type="hidden" name="offer" value={`${due.groupId}:${owed}`} />
+            <button className="btn" type="submit"
+                    style={{ width: '100%', justifyContent: 'space-between' }}>
+              <span>Оплатить {owed}&nbsp;{plural(owed, 'день', 'дня', 'дней')}</span>
+              <span>{money(cost, 'ILS')}</span>
+            </button>
+          </form>
+          <p className="hint" style={{ marginTop: 10 }}>
+            {money(perDay!, 'ILS')} за день. Можно и не сейчас: отмеченные дни
+            никуда не денутся, а оплата ждёт в{' '}
+            <Link href="/account/pay">«Оплате»</Link> — там же выбирают другое
+            число дней и платят наличными.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
  * Запись на лагерь и мастер-класс. В отличие от обычных занятий, смена
  * идёт подряд несколько дней, и выбирать их удобнее не по одному дню в
  * календаре, а сразу сеткой: строка на человека, клетка на день.
  */
-export default function EventSignup({ rows }: { rows: SlotRow[] }) {
+export default function EventSignup({
+  rows, due = [], online = false,
+}: {
+  rows: SlotRow[];
+  /** Сколько дней смены записано и сколько из них оплачено. */
+  due?: CampDue[];
+  online?: boolean;
+}) {
   if (rows.length === 0) return null;
   // Дни смены, которые уже прошли, остаются в сетке: по ним видно, сколько
   // ребёнок отходил. Но записаться в них нельзя.
@@ -68,6 +145,7 @@ export default function EventSignup({ rows }: { rows: SlotRow[] }) {
 
   const byGroup = new Map<string, SlotRow[]>();
   for (const r of rows) byGroup.set(r.group_id, [...(byGroup.get(r.group_id) ?? []), r]);
+  const dues = new Map(due.map((d) => [d.groupId, d]));
 
   return (
     <>
@@ -190,6 +268,10 @@ export default function EventSignup({ rows }: { rows: SlotRow[] }) {
               </div>
               );
             })}
+
+            {dues.has(head.group_id) && (
+              <PayDays due={dues.get(head.group_id)!} online={online} />
+            )}
           </div>
         );
       })}

@@ -41,6 +41,16 @@
       "port": 4321
     },
     {
+      "_": "Дев с подставными ключами PayPlus: оплата картой считается подключённой, поэтому кнопки «Оплатить» и выбор дней видно целиком. До самой кассы дело не доходит — PayPlus на такой ключ отвечает отказом.",
+      "name": "site-pay-test",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-lc",
+        "PAYPLUS_API_KEY=demo PAYPLUS_SECRET_KEY=demo PAYPLUS_PAGE_UID=demo ICOUNT_TOKEN=demo-not-a-real-token npm run dev"
+      ],
+      "port": 4321
+    },
+    {
       "_": "Свой плеер курса с заведомо неверным ключом зоны Bunny: видно обложку и кнопку, а видео не грузится — так проверяется запасной путь на плеер Bunny.",
       "name": "site-player-test",
       "runtimeExecutable": "bash",

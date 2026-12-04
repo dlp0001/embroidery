@@ -1921,6 +1921,125 @@ export async function saleOffers(): Promise<SaleOffer[]> {
   return [...studio, ...packs];
 }
 
+export type PackQuote = {
+  groupId: string;
+  title: string;
+  kind: GroupKind;
+  /** Сколько дней покупают. */
+  days: number;
+  /** Во что это встанет: пакетная цена, если на столько дней есть пакет. */
+  price: number;
+  dayPrice: number | null;
+  /** Больше дней, чем в смене, продавать нечего. */
+  maxDays: number;
+  validTo: string | null;
+};
+
+/**
+ * Пакет на произвольное число дней. Пакеты, которые Варя завела смене, —
+ * только опорные точки: пять дней стоят 1650, шесть — 1900. Всё, что
+ * между и до, считается по дню. Так родитель может оплатить ровно те
+ * дни, на которые записался, а не выбирать между «мало» и «много».
+ *
+ * Цену считает сервер, по своим числам: на экране её мог бы поправить
+ * кто угодно.
+ */
+export async function packQuote(groupId: string, days: number): Promise<PackQuote | null> {
+  if (!Number.isInteger(days) || days < 1) return null;
+  const row = await one<{
+    id: string; title: string; kind: GroupKind; day_price: string | null;
+    pass_offers: PassOffer[] | null; valid_to: string | null; days: number;
+  }>(
+    `select g.id, g.title, g.kind, g.price::text as day_price, g.pass_offers,
+            g.ends_on::text as valid_to,
+            (select count(*)::int from studio_sessions s
+              where s.group_id = g.id and s.status <> 'cancelled') as days
+       from studio_groups g
+      where g.id = $1 and g.active and g.kind <> 'lesson'
+        and (g.ends_on is null or g.ends_on >= current_date)`,
+    [groupId],
+  );
+  if (!row) return null;
+  const offers = row.pass_offers ?? [];
+  const dayPrice = row.day_price === null ? null : Number(row.day_price);
+  // Дней в смене столько, сколько в ней занятий. Но если пакет заведён
+  // больше смены, верим пакету: его цену Варя назначила руками.
+  const maxDays = Math.max(row.days, ...offers.map((o) => o.lessons), 0);
+  if (days > maxDays) return null;
+  const exact = offers.find((o) => o.lessons === days);
+  // Ни пакета ровно на столько дней, ни цены дня — считать нечем.
+  if (!exact && dayPrice === null) return null;
+  return {
+    groupId: row.id, title: row.title, kind: row.kind, days,
+    price: exact ? exact.price : dayPrice! * days,
+    dayPrice, maxDays, validTo: row.valid_to,
+  };
+}
+
+export type CampDue = {
+  groupId: string;
+  groupTitle: string;
+  kind: GroupKind;
+  dayPrice: number | null;
+  offers: PassOffer[];
+  /** Дней в смене всего. */
+  days: number;
+  /** Отмечено дней: по всем детям семьи, за всю смену. */
+  booked: number;
+  /** Дней куплено в пакетах. */
+  packDays: number;
+  /** Дней закрыто деньгами помимо пакета: разовой оплатой. */
+  paidDays: number;
+  validTo: string | null;
+};
+
+/**
+ * Записались — и сколько за это должны. Считаем дни, а не деньги:
+ * отмеченные дни против тех, за которые уже заплачено — пакетом или
+ * по одному. Нужно затем, чтобы кнопка «оплатить» стояла там, где
+ * записываются, а не только на «Оплате».
+ */
+export async function campDue(owner: string | string[]): Promise<CampDue[]> {
+  const owners = [owner].flat();
+  const rows = await query<{
+    group_id: string; group_title: string; kind: GroupKind; day_price: string | null;
+    pass_offers: PassOffer[] | null; days: number; booked: number;
+    pack_days: number; paid_days: number; valid_to: string | null;
+  }>(
+    `with fam as (
+       select p.id from participants p
+         left join guardians gu on gu.child_id = p.child_id
+        where p.user_id = any($1::uuid[]) or gu.user_id = any($1::uuid[]))
+     select g.id as group_id, g.title as group_title, g.kind,
+            g.price::text as day_price, g.pass_offers, g.ends_on::text as valid_to,
+            (select count(*)::int from studio_sessions s
+              where s.group_id = g.id and s.status <> 'cancelled') as days,
+            (select count(*)::int from bookings b
+               join studio_sessions s on s.id = b.session_id
+              where s.group_id = g.id and s.status <> 'cancelled'
+                and b.status = 'booked'
+                and b.participant_id in (select id from fam)) as booked,
+            coalesce((select sum(ps.lessons_total)::int from passes ps
+                       where ps.group_id = g.id
+                         and ps.owner_id = any($1::uuid[])), 0) as pack_days,
+            (select count(*)::int from charges ch
+               join studio_sessions s on s.id = ch.session_id
+              where s.group_id = g.id and ch.owner_id = any($1::uuid[])
+                and ch.pass_id is null and ch.payment_id is not null) as paid_days
+       from studio_groups g
+      where g.active and g.kind <> 'lesson'
+        and (g.ends_on is null or g.ends_on >= current_date)
+      order by g.starts_on`,
+    [owners],
+  );
+  return rows.map((r) => ({
+    groupId: r.group_id, groupTitle: r.group_title, kind: r.kind,
+    dayPrice: r.day_price === null ? null : Number(r.day_price),
+    offers: r.pass_offers ?? [], days: r.days, booked: r.booked,
+    packDays: r.pack_days, paidDays: r.paid_days, validTo: r.valid_to,
+  }));
+}
+
 /**
  * Выдаёт абонемент. При оплате наличными или переводом сразу заводит
  * платёж. Если попросили, гасит уже накопленные неоплаченные занятия:

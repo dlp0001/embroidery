@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { familyOwners } from '@/lib/family';
 import { requireParent } from '@/lib/session';
 import {
-  PASS_WARN_DAYS, lessonPrice, passBalances, saleOffers, unpaidCharges,
+  PASS_WARN_DAYS, campDue, lessonPrice, passBalances, saleOffers, unpaidCharges,
   type PassBalance,
 } from '@/lib/studio';
 import { isConfigured } from '@/lib/payplus';
@@ -12,6 +12,7 @@ import {
   myPendingCash, paymentHistory, unfinishedPayments, verifyPending,
 } from '@/lib/billing';
 import DebtPicker from './DebtPicker';
+import PackPicker from './PackPicker';
 import {
   buyPassAction, cancelCashAction, dropPaymentAction, extendPassAction,
 } from './actions';
@@ -32,7 +33,7 @@ export default async function PayPage({
   // Всё разом, а не по очереди. Дольше всех обычно проверка зависших
   // платежей: она спрашивает про каждый у PayPlus, по сети. Раньше страница
   // ждала сначала её, потом всё остальное, и складывала одно с другим.
-  const [check, claim, history0, started0, unpaid0, passes0, price, offers] =
+  const [check, claim, history0, started0, unpaid0, passes0, price, offers, camps] =
     await Promise.all([
     // Зависшие платежи доводим до конца сами, не дожидаясь обратного вызова.
     verifyPending(user.id),
@@ -43,6 +44,9 @@ export default async function PayPage({
     passBalances(family),
     lessonPrice(),
     saleOffers(),
+    // Записанные дни смен: по ним кнопка оплаты сразу знает, сколько
+    // дней предложить.
+    campDue(family),
   ]);
 
   // Проверка могла довести платёж до конца: тогда долги и абонементы,
@@ -87,16 +91,9 @@ export default async function PayPage({
     })
     .filter((x): x is NonNullable<typeof x> => x !== null && x.cost < x.asIs);
   // Цена дня ближайшей смены: нужна, чтобы объяснить, что ещё тут бывает.
-  const campDay = offers.find((o) => o.groupId && o.dayPrice !== null)?.dayPrice ?? null;
-  const events = [...new Map(
-    offers.filter((o) => o.groupId).map((o) => [o.groupId!, o]),
-  ).keys()].map((gid) => ({
-    id: gid,
-    title: offers.find((o) => o.groupId === gid)!.groupTitle!,
-    kind: offers.find((o) => o.groupId === gid)!.kind,
-    validTo: offers.find((o) => o.groupId === gid)!.validTo,
-    offers: offers.filter((o) => o.groupId === gid),
-  }));
+  const campDay = camps.find((c) => c.dayPrice !== null)?.dayPrice ?? null;
+  // Смены, в которых есть что продать: цена дня или хоть один пакет.
+  const events = camps.filter((c) => c.dayPrice !== null || c.offers.length > 0);
 
   /** Полоска занятий и предупреждение о сроке: одинаково для всех пакетов. */
   function PassCard({ p }: { p: PassBalance }) {
@@ -338,44 +335,39 @@ export default async function PayPage({
 
         {/* Пакет лагеря — отдельная покупка, не «ещё один абонемент».
             Поэтому он живёт в своей рамке, а не в общем списке. */}
-        {events.map((e) => (
-          <div className="card-lin" key={e.id} style={{ marginTop: 22, padding: '18px 18px 20px' }}>
+        {events.map((e) => {
+          // Записано дней больше, чем оплачено: именно столько и
+          // предлагаем купить, не заставляя считать самому.
+          const owed = Math.max(e.booked - e.packDays - e.paidDays, 0);
+          return (
+          <div className="card-lin" key={e.groupId} style={{ marginTop: 22, padding: '18px 18px 20px' }}>
             <div className="row" style={{ alignItems: 'baseline', marginBottom: 4 }}>
               <div className="when" style={{ marginBottom: 0 }}>
                 Пакет дней{e.validTo ? ` · до ${dayMonth(e.validTo)}` : ''}
               </div>
               <div className="tag tag-ok">{e.kind === 'camp' ? 'лагерь' : 'мастер-класс'}</div>
             </div>
-            <div className="what">{e.title}</div>
+            <div className="what">{e.groupTitle}</div>
             <p className="hint" style={{ margin: '8px 0 14px' }}>
               Тратится только здесь: обычные занятия им не оплачиваются, и
-              наоборот. Неиспользованные дни сгорают вместе со сменой
+              наоборот. Пакет общий на всю семью — дни идут на любого из
+              детей. Неиспользованные дни сгорают вместе со сменой
               {e.validTo ? `: ${dayMonth(e.validTo)} — последний день` : ''}.
             </p>
             {online ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {e.offers.map((t) => (
-                  <form action={buyPassAction} key={t.lessons}>
-                    <input type="hidden" name="offer" value={`${e.id}:${t.lessons}`} />
-                    <button className="btn-quiet" type="submit"
-                            style={{ width: '100%', justifyContent: 'space-between',
-                                     background: 'var(--cream)' }}>
-                      <span>
-                        {t.lessons}&nbsp;{plural(t.lessons, 'день', 'дня', 'дней')}
-                        <span className="hint">
-                          {' · '}{money(Math.round(t.price / t.lessons), price.currency)} за день
-                        </span>
-                      </span>
-                      <span>{money(t.price, price.currency)}</span>
-                    </button>
-                  </form>
-                ))}
-              </div>
+              <PackPicker groupId={e.groupId} maxDays={Math.max(e.days,
+                            ...e.offers.map((o) => o.lessons))}
+                          dayPrice={e.dayPrice} offers={e.offers}
+                          currency={price.currency}
+                          start={owed > 0 ? owed : Math.max(e.days,
+                            ...e.offers.map((o) => o.lessons))}
+                          booked={owed} />
             ) : (
               <div className="sub">Пакет можно купить у Вари на занятии.</div>
             )}
           </div>
-        ))}
+          );
+        })}
 
         {/* Подзаголовок нужен, только когда рядом есть пакет смены:
             иначе он повторяет то, что уже сказано строкой выше. */}
