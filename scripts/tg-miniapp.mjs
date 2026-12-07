@@ -3,7 +3,7 @@
 // узнают: список команд телеграм хранит отдельно для каждого чата.
 //
 //   npm run tg:miniapp:prod             показать, что у кого стоит
-//   npm run tg:miniapp:prod -- --set    добавить /stats в меню
+//   npm run tg:miniapp:prod -- --set    поставить меню: /today, /tomorrow, /stats
 //   npm run tg:miniapp:prod -- --set --only Дима    одному
 //   npm run tg:miniapp:prod -- --set --button       ещё и кнопка у поля ввода
 //   npm run tg:miniapp:prod -- --keys --off   убрать кнопки над клавиатурой
@@ -86,13 +86,17 @@ const COMMON = [
   { command: 'help', description: 'Что умеет бот' },
 ];
 const STATS = { command: 'stats', description: 'Статистика студии' };
+// Журнал на день. Сегодняшний Варя и так получает на любое слово боту,
+// но в меню про это не догадаться, а завтрашний иначе не спросить вовсе.
+const TODAY = { command: 'today', description: 'Кто записан на сегодня' };
+const TOMORROW = { command: 'tomorrow', description: 'Кто записан на завтра' };
 // Выплаты Isracard — деньги кассы, их видят только админы.
 const ISRACARD = { command: 'isracard', description: 'Выплаты Isracard' };
 
 for (const r of people) {
   const scope = { type: 'chat', chat_id: Number(r.chat_id) };
   if (set) {
-    const commands = [COMMON[0], COMMON[1], STATS,
+    const commands = [TODAY, TOMORROW, COMMON[0], COMMON[1], STATS,
       ...(r.admin ? [ISRACARD] : []), COMMON[2]];
     await api('setMyCommands', { scope, commands });
   } else if (off && !keys) {

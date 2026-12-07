@@ -921,13 +921,21 @@ export async function teacherToday(teacherId: string): Promise<
  * Весь день сразу: утреннее письмо преподавателю. Оно же — ответ на любое
  * сообщение боту, если пишет преподаватель: своей семьи у Вари в студии
  * нет, и родительская неделя для неё пуста.
+ *
+ * С датой — тот же журнал на другой день, этим Варя спрашивает про
+ * завтра. Дату тогда ставим в первую строку: «записались» без дня
+ * выглядит как сегодняшний список. Неотмеченные прошлые дни в таком
+ * ответе не нужны — это разговор про сегодня, и он уже был в сводке.
  */
-export async function teacherDayView(teacherId: string, name: string | null): Promise<View> {
-  const [today, unclosed] = await Promise.all([
-    teacherSessions(teacherId),
-    unclosedBefore(teacherId),
+export async function teacherDayView(
+  teacherId: string | null, name: string | null, day: string | null = null,
+): Promise<View> {
+  const [sessions, unclosed] = await Promise.all([
+    teacherSessions(teacherId, day),
+    day === null ? unclosedBefore(teacherId) : [],
   ]);
   const hello = greeting(firstName(name));
+  const head = day === null ? null : weekdayDayMonth(day);
 
   // Неотмеченное занятие это не забытая галочка, а непосчитанные деньги:
   // пока журнал не закрыт, начислений по нему нет. Увидеть это можно
@@ -939,20 +947,23 @@ export async function teacherDayView(teacherId: string, name: string | null): Pr
     '',
   ];
 
-  if (today.length === 0) {
+  if (sessions.length === 0) {
     return {
-      text: [hello, '', 'Сегодня занятий нет.', '', ...tail, wish()].join('\n'),
+      text: [hello, '', ...(head ? [head] : []),
+        day === null ? 'Сегодня занятий нет.' : 'Занятий нет.',
+        '', ...tail, wish()].join('\n'),
       keyboard: [],
     };
   }
 
   const blocks: string[][] = [];
-  for (const s of today) {
+  for (const s of sessions) {
     blocks.push(await sessionLines(s.session_id, s.group_title, s.starts_at, s.moved));
   }
 
   return {
-    text: [hello, '', ...blocks.flatMap((b) => [...b, '']), ...tail, wish()].join('\n'),
+    text: [hello, '', ...(head ? [head, ''] : []),
+      ...blocks.flatMap((b) => [...b, '']), ...tail, wish()].join('\n'),
     keyboard: [],
   };
 }

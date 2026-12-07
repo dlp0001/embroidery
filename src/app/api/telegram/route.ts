@@ -1,5 +1,6 @@
 import { after } from 'next/server';
 import { confirmCash, declineCash } from '@/lib/billing';
+import { plusDays, todayISO } from '@/lib/format';
 import {
   addWords, applyScan, dropExpenseRow, kinds, pushExpense, rememberCard, saveReceipt,
   setKind, splitOf, expenseById,
@@ -127,13 +128,31 @@ async function onMessage(
     return;
   }
 
-  if (cmd === '/help' || (cmd !== null && cmd !== '/week' && cmd !== '/today')) {
+  // Журнал на день. Завтрашний нужен заранее: вечерний вопрос родителям
+  // уходит в шесть, а материалы Варя готовит днём, и к обеду ей надо
+  // знать, на скольких. До вечера записей почти нет — поэтому в ответе
+  // те же строки, что всегда: кто записался, кто обычно ходит, но молчит,
+  // и кто сказал, что не придёт.
+  //
+  // Преподавателю по его группам, админу — по всем: у меня своих групп
+  // нет, и пустой журнал был бы ответом ни о чём.
+  if (cmd === '/today' || cmd === '/tomorrow') {
+    if (teaches || await isStudioAdmin(user.id)) {
+      const when = cmd === '/tomorrow' ? plusDays(todayISO(), 1) : null;
+      const view = await teacherDayView(teaches ? user.id : null, user.name, when);
+      await send(chatId, view.text);
+      return;
+    }
+  }
+
+  if (cmd === '/help' || (cmd !== null && cmd !== '/week')) {
     await send(chatId, help(teaches, origin));
     return;
   }
 
-  // Преподавателю журнал на сегодня: и по команде, и на любое слово.
-  if (teaches && cmd !== '/week') {
+  // Преподавателю журнал на сегодня — на любое слово: Варя пишет боту
+  // затем, чтобы увидеть, кого ждать.
+  if (teaches && cmd === null) {
     const day = await teacherDayView(user.id, user.name);
     await send(chatId, day.text);
     return;
@@ -246,6 +265,7 @@ function help(teaches: boolean, origin: string): string {
       'Что я умею',
       '',
       '/today — кто записан на сегодня.',
+      '/tomorrow — кто записан на завтра.',
       '/pay — кто сколько должен студии.',
       '/week — ваша неделя как родителя.',
       '/help — это сообщение.',
