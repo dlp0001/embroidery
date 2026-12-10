@@ -118,6 +118,18 @@ const PROMPT = `Ты разбираешь фотографию израильс�
 type Answer = { content?: { type?: string; text?: string }[] };
 
 /**
+ * Отказ модели человеческими словами. Два случая разные по сути: с
+ * ключом и квотой человек у телефона не сделает ничего, а занятую модель
+ * стоит попросить ещё раз.
+ */
+function refusal(status: number): string {
+  if (status === 401 || status === 403) return 'ключ к модели не принят, чеки пока не читаются';
+  if (status === 429) return 'модель занята, пришлите чек ещё раз через пару минут';
+  if (status >= 500) return 'модель не отвечает, пришлите чек ещё раз позже';
+  return `модель отказала, ошибка ${status}`;
+}
+
+/**
  * Разбирает снимок. Ошибку наружу не бросаем: чек всё равно сохранится, а
  * поля человек заполнит руками — потерять фотографию хуже, чем не
  * прочитать её.
@@ -160,7 +172,13 @@ export async function readReceipt(
   }
 
   const text = await res.text();
-  if (!res.ok) return { ok: false, error: `${res.status}: ${text.slice(0, 200)}` };
+  if (!res.ok) {
+    // Подробности — в лог. В чате их читает Варя, а чинить ключи и квоты
+    // всё равно не ей: ответ модели вида {"type":"authentication_error"}
+    // говорит ей ровно одно — «что-то сломалось», и лучше так и сказать.
+    console.error('vision: модель отказала', res.status, text.slice(0, 500));
+    return { ok: false, error: refusal(res.status) };
+  }
 
   let said = '';
   try {
@@ -312,7 +330,13 @@ export async function translate(
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Перевод названий — не главное: карточка покажется и на иврите.
+      // Но молчать совсем нельзя, иначе сломанный ключ виден только по
+      // тому, что подписи вдруг перестали переводиться.
+      console.error('vision: перевод не вышел', res.status, (await res.text()).slice(0, 300));
+      return null;
+    }
     const data = (await res.json()) as Answer;
     const said = (data.content ?? []).filter((c) => c.type === 'text')
       .map((c) => c.text ?? '').join('').trim()
