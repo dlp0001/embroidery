@@ -82,6 +82,26 @@ export const PASS_FITS = `
   (ps.group_id = g.id or (ps.group_id is null and g.kind = 'lesson'))`;
 
 /**
+ * Абонемент ещё можно потратить на это занятие: он начался и был жив
+ * либо в день занятия, либо жив до сих пор.
+ *
+ * Раньше смотрели только на сегодня — и день, отмеченный в журнале после
+ * того, как срок вышел, не списывался с оплаченного пакета, а становился
+ * долгом. На смене это выходило дорого: Варя отметила последние три дня
+ * лагеря через два дня после его конца, и пять дней, за которые деньги
+ * давно получены, превратились в долг на 1750 ₪.
+ *
+ * Сегодняшний срок оставлен рядом нарочно: абонемент, купленный после
+ * занятия, по-прежнему закрывает его задним числом — так же, как это
+ * делают `issuePass` с галочкой «погасить долги» и `coverCampDays`.
+ *
+ * Запрос рассчитан на алиас `ps` у passes и `g` у занятия с его днём.
+ */
+export const PASS_LIVE = `
+  (ps.valid_from <= current_date
+   and (ps.valid_to is null or ps.valid_to >= current_date or ps.valid_to >= g.held_on))`;
+
+/**
  * Сколько дней ещё можно докупить в пакет смены. Два слагаемых:
  * дни смены, которые ещё впереди, и дни, на которые ребёнок уже сходил,
  * но они не закрыты ничем. Второе и делает докупку осмысленной после
@@ -279,12 +299,11 @@ export async function saveAttendance(
         `select ps.id, ps.owner_id,
                 ps.lessons_total - (select count(*)::int from charges c where c.pass_id = ps.id) as left
            from passes ps
-           cross join (select g2.id, g2.kind from studio_sessions s2
+           cross join (select g2.id, g2.kind, s2.held_on from studio_sessions s2
                         join studio_groups g2 on g2.id = s2.group_id
                        where s2.id = $2) g
           where ps.owner_id = any($1::uuid[])
-            and ps.valid_from <= current_date
-            and (ps.valid_to is null or ps.valid_to >= current_date)
+            and ${PASS_LIVE}
             and ${PASS_FITS}
           order by ps.valid_to nulls last, ps.created_at
           for update of ps`,
@@ -1110,12 +1129,11 @@ export async function sessionRoster(sessionId: string): Promise<RosterRow[]> {
      select o.participant_id, o.who, o.owner_id,
             a.status,
             coalesce((select count(*) from passes ps
-                       cross join (select g2.id, g2.kind from studio_sessions s2
+                       cross join (select g2.id, g2.kind, s2.held_on from studio_sessions s2
                                     join studio_groups g2 on g2.id = s2.group_id
                                    where s2.id = $1) g
                        where ps.owner_id = o.owner_id
-                         and ps.valid_from <= current_date
-                         and (ps.valid_to is null or ps.valid_to >= current_date)
+                         and ${PASS_LIVE}
                          and ${PASS_FITS}
                          and (select count(*) from charges c2 where c2.pass_id = ps.id) < ps.lessons_total
                      ) > 0, false) as has_pass,
