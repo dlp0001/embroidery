@@ -94,9 +94,10 @@ export default async function GingerbreadPage() {
           </a>
         </div>
         <div className="hero-right">
-          {/* Пряничной фотографии у нас пока нет: стоит соседняя
-              кухонная — карточки с рецептами, которые Варя рисовала. */}
-          <img src="/recipe-cards.jpg" alt="Иллюстрированные карточки с рецептами веером на столе" />
+          {/* Кадр держим чуть выше обычного: домики стоят в середине, а
+              при общем сдвиге вниз от них остаются одни крыши. */}
+          <img src="/gingerbread.jpg" style={{ objectPosition: '50% 62%' }}
+               alt="Три пряничных домика в глазури на столе, за ними Варя у плиты" />
         </div>
       </section>
 
@@ -143,6 +144,16 @@ export default async function GingerbreadPage() {
                 </div>
               </div>
             </div>
+
+            <div className="shots">
+              <img src="/gb-1.jpg" alt="Мальчик раскатывает пряничное тесто скалкой" />
+              <img src="/gb-2.jpg" alt="Готовые домики, ёлочки и пряничный человечек на столе в муке" />
+              <img src="/gb-3.jpg" alt="Два домика на столе и пряничный домик на краю чашки с какао" />
+              <img src="/gb-4.jpg" alt="Большой пряничный дом с двумя трубами и светящимся окном" />
+            </div>
+            <p className="after">
+              Фотографии с прошлых домиков, без постановки.
+            </p>
           </section>
 
           <section className="wrap wrap-tint">
