@@ -78,6 +78,21 @@ export async function sessionPrice(
  * лагерь, работает только в нём; обычный абонемент — только на обычных
  * занятиях. Одно правило на всё, чтобы деньги не списались не с того.
  */
+/**
+ * Кого вообще можно записать на это занятие. Семейное — для обоих: на
+ * пряничные домики приходят с ребёнком, и платят там за человека, а не
+ * за ребёнка, так что в журнале нужны и дети, и взрослые.
+ *
+ * Алиасы задаются, потому что в запросах группа зовётся то `g`, то `ses`.
+ */
+/** Детское, взрослое — или семейное, куда приходят вместе. */
+export type Audience = 'kids' | 'adults' | 'family';
+
+export function audienceFits(group = 'g', part = 'p'): string {
+  return `((${group}.audience in ('adults', 'family') and ${part}.user_id is not null)
+        or (${group}.audience in ('kids', 'family') and ${part}.child_id is not null))`;
+}
+
 export const PASS_FITS = `
   (ps.group_id = g.id or (ps.group_id is null and g.kind = 'lesson'))`;
 
@@ -970,8 +985,7 @@ export async function teacherSessions(
                      (select value from settings where key = 'studio_lesson_price')) as price,
             (select count(*)::int
                from participants p
-              where ((g.audience = 'adults' and p.user_id is not null)
-                  or (g.audience = 'kids' and p.child_id is not null))
+              where ${audienceFits()}
                 and (exists (select 1 from preferred_days pd
                               where pd.participant_id = p.id and g.kind = 'lesson'
                                 and pd.weekday = extract(isodow from s.held_on)::int)
@@ -1008,8 +1022,7 @@ export async function nextSessions(teacherId: string | null): Promise<TeacherSes
             coalesce(g.price::text,
                      (select value from settings where key = 'studio_lesson_price')) as price,
             (select count(*)::int from participants p
-              where ((g.audience = 'adults' and p.user_id is not null)
-                  or (g.audience = 'kids' and p.child_id is not null))
+              where ${audienceFits()}
                 and (exists (select 1 from preferred_days pd
                               where pd.participant_id = p.id and g.kind = 'lesson'
                                 and pd.weekday = g.weekday)
@@ -1034,8 +1047,7 @@ export async function unclosedBefore(teacherId: string | null): Promise<TeacherS
             s.held_on::text, coalesce(s.starts_at, g.starts_at)::text as starts_at,
             s.status, g.audience,
             (select count(*)::int from participants p
-              where ((g.audience = 'adults' and p.user_id is not null)
-                  or (g.audience = 'kids' and p.child_id is not null))
+              where ${audienceFits()}
                 and (exists (select 1 from preferred_days pd
                               where pd.participant_id = p.id and g.kind = 'lesson'
                                 and pd.weekday = g.weekday)
@@ -1119,12 +1131,12 @@ export async function sessionRoster(sessionId: string): Promise<RosterRow[]> {
          left join children ch on ch.id = p.child_id
          left join users u on u.id = p.user_id
         where ch.archived_at is null
-          and ((ses.audience = 'adults' and p.user_id is not null
+          and ((ses.audience in ('adults', 'family') and p.user_id is not null
                 and (u.attends or (ses.kind <> 'lesson' and exists (
                       select 1 from bookings b
                        where b.session_id = ses.id and b.participant_id = p.id
                          and b.status = 'booked'))))
-            or (ses.audience = 'kids' and p.child_id is not null))
+            or (ses.audience in ('kids', 'family') and p.child_id is not null))
      )
      select o.participant_id, o.who, o.owner_id,
             a.status,
@@ -1331,7 +1343,7 @@ export type SlotRow = {
   starts_at: string;
   group_id: string;
   group_title: string;
-  audience: 'kids' | 'adults';
+  audience: Audience;
   kind: GroupKind;
   /** Цена дня: у лагеря и мастер-класса своя. */
   price: string;
@@ -1378,9 +1390,7 @@ function slotsQuery(extra: string): string {
                        and s2.held_on > current_date - 30) as went
        from studio_sessions s
        join studio_groups g on g.id = s.group_id and g.active
-       join participants p
-         on (g.audience = 'adults' and p.user_id is not null)
-         or (g.audience = 'kids' and p.child_id is not null)
+       join participants p on ${audienceFits()}
        left join children c on c.id = p.child_id
        left join users u on u.id = p.user_id
        left join bookings b on b.session_id = s.id and b.participant_id = p.id
@@ -1485,7 +1495,7 @@ export type PublicEvent = {
   id: string;
   title: string;
   kind: GroupKind;
-  audience: 'kids' | 'adults';
+  audience: Audience;
   age_hint: string | null;
   starts_on: string;
   ends_on: string;
@@ -1549,7 +1559,7 @@ export type GroupRow = {
   starts_at: string;
   duration_min: number;
   room: string | null;
-  audience: 'kids' | 'adults';
+  audience: Audience;
   age_hint: string | null;
   capacity: number | null;
   active: boolean;
@@ -1613,7 +1623,7 @@ export type GroupInput = {
   weekday: number | null;
   startsAt: string;
   durationMin: number;
-  audience: 'kids' | 'adults';
+  audience: Audience;
   ageHint: string | null;
   capacity: number | null;
   room: string | null;
@@ -1669,7 +1679,7 @@ export type CalendarSession = {
   group_id: string;
   group_title: string;
   /** Детское занятие или взрослое: ребёнка записывают только на детское. */
-  audience: 'kids' | 'adults';
+  audience: Audience;
   /** Лагерь, мастер-класс или обычное занятие: в календаре у них своя точка. */
   kind: GroupKind;
   held_on: string;

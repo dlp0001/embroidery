@@ -14,6 +14,7 @@ const signUp: React.CSSProperties = { width: 116, textAlign: 'center' };
 function tag(head: SlotRow): string | null {
   if (head.kind === 'camp') return 'лагерь';
   if (head.kind === 'event') return 'мастер-класс';
+  if (head.audience === 'family') return 'семейное';
   return head.audience === 'adults' ? 'взрослое' : null;
 }
 

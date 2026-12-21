@@ -118,6 +118,7 @@ export default function GroupForm({
           <select style={field} id={`audience-${id}`} name="audience" defaultValue={group?.audience ?? 'kids'}>
             <option value="kids">детское</option>
             <option value="adults">взрослое</option>
+            <option value="family">семейное: дети и взрослые</option>
           </select>
         </div>
         <div>

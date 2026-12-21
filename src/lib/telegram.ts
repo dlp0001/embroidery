@@ -397,6 +397,7 @@ export async function ownsParticipant(userId: string, participantId: string): Pr
 function tag(row: SlotRow): string | null {
   if (row.kind === 'camp') return 'лагерь';
   if (row.kind === 'event') return 'мастер-класс';
+  if (row.audience === 'family') return 'семейное';
   return row.audience === 'adults' ? 'взрослое' : null;
 }
 
@@ -787,9 +788,9 @@ async function roster(sessionId: string): Promise<RosterRow[]> {
        left join users u on u.id = p.user_id
        left join bookings b on b.session_id = ses.id and b.participant_id = p.id
       where ch.archived_at is null
-        and ((ses.audience = 'adults' and p.user_id is not null
+        and ((ses.audience in ('adults', 'family') and p.user_id is not null
               and (u.attends or (ses.kind <> 'lesson' and b.status = 'booked')))
-          or (ses.audience = 'kids' and p.child_id is not null))
+          or (ses.audience in ('kids', 'family') and p.child_id is not null))
       order by who`,
     [sessionId]);
 }

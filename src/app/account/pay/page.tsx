@@ -343,19 +343,25 @@ export default async function PayPage({
           <div className="card-lin" key={e.groupId} style={{ marginTop: 22, padding: '18px 18px 20px' }}>
             <div className="row" style={{ alignItems: 'baseline', marginBottom: 4 }}>
               <div className="when" style={{ marginBottom: 0 }}>
-                Пакет дней{e.validTo ? ` · до ${dayMonth(e.validTo)}` : ''}
+                {e.days > 1 ? 'Пакет дней' : 'Участие'}
+                {e.validTo ? ` · до ${dayMonth(e.validTo)}` : ''}
               </div>
               <div className="tag tag-ok">{e.kind === 'camp' ? 'лагерь' : 'мастер-класс'}</div>
             </div>
             <div className="what">{e.groupTitle}</div>
             <p className="hint" style={{ margin: '8px 0 14px' }}>
-              Тратится только здесь: обычные занятия им не оплачиваются, и
-              наоборот. Пакет общий на всю семью — дни идут на любого из
-              детей. Неиспользованные дни сгорают вместе со сменой
+              {e.days > 1
+                ? `Тратится только здесь: обычные занятия этим не оплачиваются, и
+                   наоборот. Пакет общий на всю семью — дни идут на любого из
+                   детей. Неиспользованные дни сгорают вместе со сменой`
+                : `Платится за каждого, кто придёт: вдвоём и втроём выходит
+                   дешевле, чем по одному. Оплата живёт только здесь и сгорает
+                   вместе с самим занятием`}
               {e.validTo ? `: ${dayMonth(e.validTo)} — последний день` : ''}.
             </p>
             {online ? (
-              <PackPicker groupId={e.groupId} maxDays={Math.max(e.days,
+              <PackPicker groupId={e.groupId} sessions={e.days}
+                          maxDays={Math.max(e.days,
                             ...e.offers.map((o) => o.lessons))}
                           dayPrice={e.dayPrice} offers={e.offers}
                           currency={price.currency}

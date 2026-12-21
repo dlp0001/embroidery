@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {
-  dayMonth, eventClosed, EVENT_CLOSES_AT, hhmm, money, packCost, packageFrom, plural, todayISO,
+  dayMonth, eventClosed, EVENT_CLOSES_AT, hhmm, money, packCost, packWord, packageFrom,
+  perWord, plural, todayISO,
 } from '@/lib/format';
 import type { CampDue, SlotRow } from '@/lib/studio';
 import { toggleBooking } from '@/app/account/actions';
@@ -75,7 +76,7 @@ function PayDays({ due, online }: { due: CampDue; online: boolean }) {
     if (paid === 0) return null;
     return (
       <p className="hint" style={{ marginTop: 4 }}>
-        Оплачено {paid}&nbsp;{plural(paid, 'день', 'дня', 'дней')} — все отмеченные.
+        Оплачено {paid}&nbsp;{packWord(due.days, paid)} — все отмеченные.
       </p>
     );
   }
@@ -87,7 +88,7 @@ function PayDays({ due, online }: { due: CampDue; online: boolean }) {
     <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 14 }}>
       {paid > 0 && (
         <p className="hint" style={{ margin: '0 0 8px' }}>
-          Оплачено {paid}&nbsp;{plural(paid, 'день', 'дня', 'дней')} из{' '}
+          Оплачено {paid}&nbsp;{packWord(due.days, paid)} из{' '}
           {due.booked}&nbsp;отмеченных.
         </p>
       )}
@@ -97,7 +98,7 @@ function PayDays({ due, online }: { due: CampDue; online: boolean }) {
       {due.packDays > 0 || !online || cost === null ? (
         <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
           <div className="sub" style={{ margin: 0 }}>
-            Не оплачено {owed}&nbsp;{plural(owed, 'день', 'дня', 'дней')}
+            Не оплачено {owed}&nbsp;{packWord(due.days, owed)}
           </div>
           {online
             ? <Link className="btn-quiet" href="/account/pay">Оплатить</Link>
@@ -109,15 +110,15 @@ function PayDays({ due, online }: { due: CampDue; online: boolean }) {
             <input type="hidden" name="offer" value={`${due.groupId}:${owed}`} />
             <button className="btn" type="submit"
                     style={{ width: '100%', justifyContent: 'space-between' }}>
-              <span>Оплатить {owed}&nbsp;{plural(owed, 'день', 'дня', 'дней')}</span>
+              <span>Оплатить {owed}&nbsp;{packWord(due.days, owed)}</span>
               <span>{money(cost, 'ILS')}</span>
             </button>
           </form>
           <p className="hint" style={{ marginTop: 10 }}>
-            {money(perDay!, 'ILS')} за день. Можно и не сейчас: отмеченные дни
-            никуда не денутся, а оплата ждёт в{' '}
-            <Link href="/account/pay">«Оплате»</Link> — там же выбирают другое
-            число дней и платят наличными.
+            {money(perDay!, 'ILS')} {perWord(due.days)}. Можно и не сейчас:
+            отметки никуда не денутся, а оплата ждёт в{' '}
+            <Link href="/account/pay">«Оплате»</Link> — там же меняют число
+            и платят наличными.
           </p>
         </>
       )}
@@ -157,12 +158,22 @@ export default function EventSignup({
         // С какого дня пакет дешевле поштучной оплаты: считаем по пакетам
         // этой смены, а не пишем число в тексте.
         const from = packageFrom(Number(head.price), head.pass_offers);
+        // Мастер-класс на один день: сетка недели с единственной живой
+        // клеткой выглядит глупо, да и цена там не за дни, а за людей.
+        const oneDay = days.length === 1;
+        // Сколько стоит прийти вдвоём и втроём: про это и спрашивают.
+        const together = (head.pass_offers ?? [])
+          .filter((o) => o.lessons > 1)
+          .sort((a, b) => a.lessons - b.lessons);
 
         return (
           <div className="card" key={head.group_id}>
             <div className="row" style={{ alignItems: 'baseline', marginBottom: 4 }}>
               <div className="when" style={{ marginBottom: 0 }}>
-                {dayMonth(days[0])} — {dayMonth(days[days.length - 1])} · {hhmm(head.starts_at)}
+                {oneDay
+                  ? dayMonth(days[0])
+                  : `${dayMonth(days[0])} — ${dayMonth(days[days.length - 1])}`}
+                {' · '}{hhmm(head.starts_at)}
               </div>
               <div className="tag tag-ok">{head.kind === 'camp' ? 'лагерь' : 'мастер-класс'}</div>
             </div>
@@ -171,19 +182,65 @@ export default function EventSignup({
                 строку, то в две, и дни под ним прыгают. Сколько отмечено —
                 написано у каждого в своей строке, справа. */}
             <div className="sub" style={{ marginBottom: 14 }}>
-              День стоит {money(Number(head.price), 'ILS')}
-              {head.capacity ? `, мест в день ${head.capacity}` : ''}. Отметьте
-              дни, в которые придёте.{' '}
-              {from === null
-                ? 'Платится за те дни, в которые ребёнок пришёл.'
-                : `Если планируете ${from} ${plural(from, 'день', 'дня', 'дней')} и больше,
-                   выгоднее взять пакет: он покупается в «Оплате».`}
-              {' '}Запись на день закрывается в {EVENT_CLOSES_AT}:00 в этот же
-              день: дальше состав уже у студии — напишите, если планы
-              изменились.
+              {oneDay ? (
+                <>
+                  Участие стоит {money(Number(head.price), 'ILS')} с человека
+                  {head.capacity ? `, мест ${head.capacity}` : ''}. Отметьте всех,
+                  кто придёт — и детей, и взрослых.{' '}
+                  {together.length > 0 && `Вместе дешевле: ${together
+                    .map((o) => `${o.lessons} ${plural(o.lessons, 'человек', 'человека', 'человек')}
+                                 — ${money(o.price, 'ILS')}`)
+                    .join(', ')}. `}
+                  Запись закрывается в {EVENT_CLOSES_AT}:00 в этот же день:
+                  дальше состав уже у студии — напишите, если планы изменились.
+                </>
+              ) : (
+                <>
+                  День стоит {money(Number(head.price), 'ILS')}
+                  {head.capacity ? `, мест в день ${head.capacity}` : ''}. Отметьте
+                  дни, в которые придёте.{' '}
+                  {from === null
+                    ? 'Платится за те дни, в которые ребёнок пришёл.'
+                    : `Если планируете ${from} ${plural(from, 'день', 'дня', 'дней')} и больше,
+                       выгоднее взять пакет: он покупается в «Оплате».`}
+                  {' '}Запись на день закрывается в {EVENT_CLOSES_AT}:00 в этот же
+                  день: дальше состав уже у студии — напишите, если планы
+                  изменились.
+                </>
+              )}
             </div>
 
-            {people.map(([participantId, who]) => {
+            {/* Один день — одна кнопка на человека: «кто придёт», а не
+                «в какие дни». */}
+            {oneDay && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {people.map(([participantId, who]) => {
+                  const slot = slots.find((s) => s.participant_id === participantId)!;
+                  const closed = eventClosed(slot.held_on);
+                  const full = closed || (slot.capacity !== null
+                    && slot.taken >= slot.capacity && !slot.booked);
+                  return (
+                    <form action={toggleBooking} key={participantId}>
+                      <input type="hidden" name="sessionId" value={slot.session_id} />
+                      <input type="hidden" name="participantId" value={participantId} />
+                      <input type="hidden" name="booked" value={slot.booked ? '0' : '1'} />
+                      <button type="submit" className={slot.booked ? 'chip-on' : 'chip'}
+                              aria-pressed={slot.booked} disabled={full}
+                              aria-label={`${who}: ${
+                                closed ? 'запись закрыта'
+                                  : full ? 'мест нет'
+                                  : slot.booked ? 'отменить запись' : 'записать'}`}
+                              style={{ opacity: full ? 0.45 : 1,
+                                       cursor: full ? 'default' : 'pointer' }}>
+                        {who}
+                      </button>
+                    </form>
+                  );
+                })}
+              </div>
+            )}
+
+            {!oneDay && people.map(([participantId, who]) => {
               const picked = slots.filter(
                 (s) => s.participant_id === participantId && s.booked,
               ).length;

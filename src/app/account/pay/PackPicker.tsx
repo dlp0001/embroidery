@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { buyPassAction } from './actions';
-import { money, packCost, plural } from '@/lib/format';
+import { money, packCost, packWord, perWord, plural } from '@/lib/format';
 
 /**
  * Сколько дней смены оплатить. Раньше тут стояли две кнопки — «5 дней» и
@@ -22,6 +22,7 @@ export default function PackPicker({
   currency,
   start,
   booked,
+  sessions,
 }: {
   groupId: string;
   maxDays: number;
@@ -32,6 +33,8 @@ export default function PackPicker({
   start: number;
   /** Записанных и ещё не оплаченных дней: о них и речь. */
   booked: number;
+  /** Сколько дней в смене: от этого зависит, дни считать или людей. */
+  sessions: number;
 }) {
   // Без цены дня продаются только сами пакеты: посчитать три дня нечем.
   const counts = dayPrice === null
@@ -54,13 +57,14 @@ export default function PackPicker({
 
   return (
     <div style={{ marginTop: 4 }}>
-      <div className="lbl" style={{ margin: '0 0 8px' }}>Сколько дней оплатить</div>
+      <div className="lbl" style={{ margin: '0 0 8px' }}>
+        {sessions > 1 ? 'Сколько дней оплатить' : 'За скольких человек платим'}
+      </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {counts.map((n) => (
           <button key={n} type="button" className={n === days ? 'chip-on' : 'chip'}
                   aria-pressed={n === days}
-                  aria-label={`${n} ${plural(n, 'день', 'дня', 'дней')} · ${
-                    money(cost(n), currency)}`}
+                  aria-label={`${n} ${packWord(sessions, n)} · ${money(cost(n), currency)}`}
                   onClick={() => setDays(n)}
                   style={{ minWidth: 44, textAlign: 'center' }}>
             {n}
@@ -72,23 +76,23 @@ export default function PackPicker({
         <input type="hidden" name="offer" value={`${groupId}:${days}`} />
         <button className="btn" type="submit"
                 style={{ width: '100%', justifyContent: 'space-between' }}>
-          <span>Оплатить {days}&nbsp;{plural(days, 'день', 'дня', 'дней')}</span>
+          <span>Оплатить {days}&nbsp;{packWord(sessions, days)}</span>
           <span>{money(total, currency)}</span>
         </button>
       </form>
 
       <p className="hint" style={{ marginTop: 10 }}>
         {byDay !== null && total < byDay
-          ? `Пакетная цена: ${money(perDay, currency)} за день вместо ${
+          ? `Пакетная цена: ${money(perDay, currency)} ${perWord(sessions)} вместо ${
               money(dayPrice!, currency)}, выгода ${money(byDay - total, currency)}.`
-          : `${money(perDay, currency)} за день.`}
+          : `${money(perDay, currency)} ${perWord(sessions)}.`}
         {better !== null
-          ? ` ${better} ${plural(better, 'день', 'дня', 'дней')} — ${
+          ? ` ${better} ${packWord(sessions, better)} — ${
               money(cost(better), currency)}, по ${
-              money(Math.round(cost(better) / better), currency)} за день.`
+              money(Math.round(cost(better) / better), currency)} ${perWord(sessions)}.`
           : ''}
         {booked > 0 && booked !== days
-          ? ` Записано и не оплачено ${booked} ${plural(booked, 'день', 'дня', 'дней')}.`
+          ? ` Записано и не оплачено ${booked} ${packWord(sessions, booked)}.`
           : ''}
       </p>
     </div>

@@ -13,7 +13,7 @@ import { isAdmin, onlyLooking, requireUser } from '@/lib/session';
 import {
   addSession, createGroup, extendOffer, extendPass, issuePass, resyncGroupSessions, saleOffers,
   sessionNow, setBooking, setGroupActive, setSessionStatus, setSessionTime, updateGroup,
-  type GroupInput, type GroupKind, type PassOffer,
+  type Audience, type GroupInput, type GroupKind, type PassOffer,
 } from '@/lib/studio';
 
 /** Расписание правят админ и суперадмин. Преподавателю сюда нельзя. */
@@ -70,9 +70,9 @@ function readGroup(form: FormData): GroupInput {
   const kind = KINDS.includes(kindRaw) ? kindRaw : 'lesson';
   const weekly = kind === 'lesson';
   const weekday = num('weekday');
-  const audience = String(form.get('audience') ?? 'kids');
+  const audience = String(form.get('audience') ?? 'kids') as Audience;
   if (weekly && (!weekday || weekday < 1 || weekday > 7)) throw new Error('BAD_WEEKDAY');
-  if (audience !== 'kids' && audience !== 'adults') throw new Error('BAD_AUDIENCE');
+  if (!['kids', 'adults', 'family'].includes(audience)) throw new Error('BAD_AUDIENCE');
 
   const title = text('title');
   if (!title) throw new Error('BAD_TITLE');

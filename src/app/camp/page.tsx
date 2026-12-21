@@ -53,8 +53,10 @@ function oneDay(e: PublicEvent): boolean {
 const PROGRAMME: Record<string, string> = {};
 
 export default async function CampPage() {
-  const events = await publicEvents();
-  const camp = events.find((e) => e.kind === 'camp') ?? events[0] ?? null;
+  // Только лагеря: у мастер-классов теперь свои страницы, а эта от
+  // заголовка до правил написана про смену.
+  const events = (await publicEvents()).filter((e) => e.kind === 'camp');
+  const camp = events[0] ?? null;
 
   // Записывать можно прямо отсюда: если человек уже вошёл, показываем
   // его детей, если нет — дорогу в кабинет.
@@ -415,7 +417,8 @@ function PayBox({ due }: { due: CampDue }) {
 /** Одна смена: когда она идёт. Цены отдельно, ближе к концу страницы. */
 function Event({ e, tinted }: { e: PublicEvent; tinted: boolean }) {
   const kind = e.kind === 'camp' ? 'Лагерь' : 'Мастер-класс';
-  const who = e.audience === 'adults' ? 'Для взрослых' : 'Для детей';
+  const who = e.audience === 'adults' ? 'Для взрослых'
+    : e.audience === 'family' ? 'Для детей и взрослых' : 'Для детей';
 
   return (
     <section className={tinted ? 'wrap wrap-tint' : 'wrap'}>

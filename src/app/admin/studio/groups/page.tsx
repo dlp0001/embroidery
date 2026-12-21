@@ -67,7 +67,8 @@ export default async function GroupsPage({
                   <div className="what">{g.title}</div>
                   <div className="sub">
                     {g.kind !== 'lesson' && `${KIND_NAME[g.kind]} · `}
-                    {g.audience === 'adults' ? 'взрослое' : 'детское'}
+                    {g.audience === 'adults' ? 'взрослое'
+                      : g.audience === 'family' ? 'семейное' : 'детское'}
                     {g.age_hint ? ` · ${g.age_hint}` : ''} · {g.people}&nbsp;
                     {plural(g.people, 'человек', 'человека', 'человек')}
                     {g.capacity ? ` из ${g.capacity}` : ''}
