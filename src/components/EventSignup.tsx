@@ -162,8 +162,11 @@ export default function EventSignup({
         // клеткой выглядит глупо, да и цена там не за дни, а за людей.
         const oneDay = days.length === 1;
         // Сколько стоит прийти вдвоём и втроём: про это и спрашивают.
+        // Только те пакеты, которые и правда дешевле поштучного счёта:
+        // пакет без скидки заводят просто чтобы можно было оплатить
+        // нескольких разом, и называть его выгодой — враньё.
         const together = (head.pass_offers ?? [])
-          .filter((o) => o.lessons > 1)
+          .filter((o) => o.lessons > 1 && o.price < Number(head.price) * o.lessons)
           .sort((a, b) => a.lessons - b.lessons);
 
         return (
@@ -186,7 +189,7 @@ export default function EventSignup({
                 <>
                   Участие стоит {money(Number(head.price), 'ILS')} с человека
                   {head.capacity ? `, мест ${head.capacity}` : ''}. Отметьте всех,
-                  кто придёт — и детей, и взрослых.{' '}
+                  кто придёт{head.audience === 'family' ? ' — и детей, и взрослых' : ''}.{' '}
                   {together.length > 0 && `Вместе дешевле: ${together
                     .map((o) => `${o.lessons} ${plural(o.lessons, 'человек', 'человека', 'человек')}
                                  — ${money(o.price, 'ILS')}`)
