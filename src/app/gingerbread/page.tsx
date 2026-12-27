@@ -18,6 +18,20 @@ export const metadata: Metadata = {
     + ' тесто, выпечка, сборка и глазурь. Днём с детьми, вечером только для взрослых.',
 };
 
+/**
+ * Один большой кадр рядом с текстом — только на этой странице, поэтому
+ * и стили здесь, а не в общем CAMP_CSS. Фото вертикальное, так что
+ * колонка под него уже текстовой; на телефоне оно идёт первым.
+ */
+const GB_CSS = `
+  .lp .figure { display: grid; grid-template-columns: 0.8fr 1fr; gap: 24px 56px; align-items: center; }
+  .lp .figure img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; }
+  @media (max-width: 900px) {
+    .lp .figure { grid-template-columns: 1fr; gap: 30px; }
+    .lp .figure img { aspect-ratio: 3/4; }
+  }
+`;
+
 const DOW = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 /** «Вдвоём», «втроём» — для цены на компанию. */
 const TOGETHER = ['', 'одному', 'вдвоём', 'втроём', 'вчетвером', 'впятером', 'вшестером'];
@@ -102,6 +116,7 @@ export default async function GingerbreadPage() {
   return (
     <div className="lp">
       <style dangerouslySetInnerHTML={{ __html: CAMP_CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: GB_CSS }} />
 
       <nav>
         <a href="/" className="nav-logo">Re.Create.Art · <span>Варя Перлина</span></a>
@@ -273,6 +288,23 @@ export default async function GingerbreadPage() {
                 держится за тем, кто записан, — оплатить можно и в день
                 мастер-класса.
               </p>
+            </div>
+          </section>
+
+          <section className="wrap">
+            <div className="figure">
+              <img src="/gb-5.jpg"
+                   alt="Пряничный особняк с колоннадой и круглой башней на подложке из теста" />
+              <div>
+                <div className="eyebrow">Не только избушки</div>
+                <h2 className="h2">Домик бывает<br /><em>и вот таким</em></h2>
+                <p className="lead">
+                  Избушка с трубой — уже победа: главное, чтобы она стояла.
+                  Но если хочется колоннаду, балкон и круглую башню, скажите
+                  заранее — выкройку нарисуем, а стены рассчитаем так, чтобы
+                  всё это держалось на глазури и доехало домой целым.
+                </p>
+              </div>
             </div>
           </section>
 
